@@ -1,0 +1,522 @@
+{
+  "name": "WF-05 Telegram Command Handler - Rebuilt",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? $json;\nconst message = body.message ?? body.edited_message ?? {};\nconst text = String(message.text ?? body.text ?? '').trim();\nconst chatId = message.chat?.id ?? body.chat_id ?? null;\nconst command = (text.split(/\\\\s+/)[0] || '').toLowerCase().split('@')[0];\nreturn [{json: {command, text, chatId, firstName: message.from?.first_name ?? 'there'}}];"
+      },
+      "id": "635e7a0d-09b4-4a9e-aaf6-326d435010f3",
+      "name": "Parse Incoming Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $json;\n\nreturn [{\n  json: {\n    ok: true,\n    command: \"/status\",\n    chatId: c.chatId,\n    message: \"🇮🇳 INDIA OPPORTUNITY RADAR\\n\\n🟢 Bot Status: Operational\\n🟢 Telegram: Connected\\n🟢 Command Handler: Active\\n\\nAvailable Commands:\\n/status – Check bot status\\n/refresh – Fetch new opportunities\\n/health – Check system health\\n\\nLive opportunity statistics are not enabled yet.\"\n  }\n}];"
+      },
+      "id": "349960a9-c35c-49bd-bb94-078728728c6c",
+      "name": "Build Status Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "81307d7c-4b3d-4d41-86ec-3084f8f4707e",
+      "name": "Respond - Status Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2144,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $json;\nreturn [{json:{ok:true, command:\"/refresh\", chatId:c.chatId, message:\"Refresh request received. The discovery workflow has not been triggered by this command yet.\"}}];"
+      },
+      "id": "36182071-7a1b-49b8-b4c9-4e0a04a90686",
+      "name": "Build Refresh Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "2c022801-b2ec-4465-96f0-84f2a7dc8820",
+      "name": "Respond - Refresh Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2368,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $json;\nreturn [{json:{ok:true, command:\"/health\", chatId:c.chatId, message:\"WF-05 webhook is reachable and command routing is operational.\"}}];"
+      },
+      "id": "9e052eae-70d3-4d76-afc5-108d158d3931",
+      "name": "Build Health Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "5270dff1-39f4-4b97-a226-8a76e43e6a52",
+      "name": "Respond - Health Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2352,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $json;\nreturn [{json:{ok:true, command:\"help\", chatId:c.chatId, message:\"Available commands: /status, /refresh, /health\"}}];"
+      },
+      "id": "b3a94574-af26-487b-83fd-4d6a784e89cc",
+      "name": "Build Help Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "98ffcd17-5f9a-4c64-8951-59133ba4e753",
+      "name": "Respond - Help Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2144,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "india-radar-command",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "746abfc9-b6cf-49cc-954a-54cbf761d762",
+      "name": "Webhook Trigger1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        880,
+        256
+      ],
+      "webhookId": "india-radar-command"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "/status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1b6f11b5-608a-46a7-8fcd-4ca85e7e70de"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "/refresh",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "671ad5d9-9f58-474e-b080-58e918dbf48c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "refresh"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "/health",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c1a6f1d0-baa1-4873-8cc4-bcf582d4decb"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": "={{ true }}"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "14a37dd9-6ba0-4f67-9e49-393ecdd44f74",
+      "name": "Route Command1",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1376,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        912,
+        528
+      ],
+      "id": "9022f545-0f21-4e28-90c5-5a9c9442d1cc",
+      "name": "Telegram Trigger",
+      "webhookId": "772d37a0-3820-444b-9419-46f1d3b35986",
+      "credentials": {
+        "telegramApi": {
+          "id": "8Y3T0Fd5uX5PAnGy",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8600319922",
+        "text": "={{ $json.message.replace(/\\\\n/g, '\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1872,
+        112
+      ],
+      "id": "07dbea1c-b8d1-40a7-a7d0-68282ddcc08c",
+      "name": "Send a text message",
+      "webhookId": "e429aef4-7caf-42ce-9da9-14988967021e",
+      "credentials": {
+        "telegramApi": {
+          "id": "8Y3T0Fd5uX5PAnGy",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8600319922",
+        "text": "={{ $json.message.replace(/\\\\n/g, '\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1872,
+        496
+      ],
+      "id": "85b47f0f-e936-45a9-896e-b89148bb006f",
+      "name": "Send a text message1",
+      "webhookId": "095b79da-4144-461a-9f33-d2b3132201a2",
+      "credentials": {
+        "telegramApi": {
+          "id": "8Y3T0Fd5uX5PAnGy",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8600319922",
+        "text": "={{ $json.message.replace(/\\\\n/g, '\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2096,
+        288
+      ],
+      "id": "45668ba7-95dc-409d-9d00-c3acc13f1fc2",
+      "name": "Send a text message2",
+      "webhookId": "95c3f7da-7014-4aaa-93ac-033b0faf99a0",
+      "credentials": {
+        "telegramApi": {
+          "id": "8Y3T0Fd5uX5PAnGy",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8600319922",
+        "text": "={{ $json.message.replace(/\\\\n/g, '\\n') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1872,
+        656
+      ],
+      "id": "1cc8fa9f-098f-43bf-b61b-0dccec8b58b3",
+      "name": "Send a text message3",
+      "webhookId": "c356610e-97e3-4ee3-b2c1-1620064df7a0",
+      "credentials": {
+        "telegramApi": {
+          "id": "8Y3T0Fd5uX5PAnGy",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "6cUZoYVjk7sNA7SR",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/6cUZoYVjk7sNA7SR",
+          "cachedResultName": "WF-01: Opportunity Discovery"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1648,
+        288
+      ],
+      "id": "d924f73b-bd5b-4d4a-8644-1b6fbb0c66de",
+      "name": "Call 'WF-01: Opportunity Discovery'"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Parse Incoming Command": {
+      "main": [
+        [
+          {
+            "node": "Route Command1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Status Response": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Refresh Response": {
+      "main": [
+        [
+          {
+            "node": "Send a text message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Health Response": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Help Response": {
+      "main": [
+        [
+          {
+            "node": "Send a text message3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger1": {
+      "main": [
+        []
+      ]
+    },
+    "Route Command1": {
+      "main": [
+        [
+          {
+            "node": "Build Status Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call 'WF-01: Opportunity Discovery'",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Health Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Help Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Incoming Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        []
+      ]
+    },
+    "Send a text message1": {
+      "main": [
+        []
+      ]
+    },
+    "Send a text message3": {
+      "main": [
+        []
+      ]
+    },
+    "Call 'WF-01: Opportunity Discovery'": {
+      "main": [
+        [
+          {
+            "node": "Build Refresh Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "8d0e2da0-72d5-4394-be9e-78f40adfdf86",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1823b194fd93bae52af75cce08d36268b225d4dd4ad67c2808c53e173d0cc0a8"
+  },
+  "nodeGroups": [],
+  "id": "ZQaoP5zsIJs4Xuj3",
+  "tags": []
+}

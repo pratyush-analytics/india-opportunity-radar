@@ -1,0 +1,182 @@
+[
+  {
+    "source_id": "SRC-001",
+    "name": "UPSC What's New",
+    "url": "https://www.upsc.gov.in/whats-new",
+    "monitoring_method": "webpage_html",
+    "category": "exam",
+    "check_frequency_hours": 6,
+    "selectors": {
+      "container": ".view-content",
+      "items": ".views-row",
+      "title": ".views-field-title a",
+      "link": ".views-field-title a[href]",
+      "date": ".views-field-created .date-display-single"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "Server-rendered HTML. Has a 'What's New' section with notification links. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-002",
+    "name": "SSC Notice Board",
+    "url": "https://ssc.gov.in/",
+    "monitoring_method": "webpage_html",
+    "category": "exam",
+    "check_frequency_hours": 6,
+    "selectors": {
+      "container": "#exm-updt-data",
+      "items": ".card-body li",
+      "title": "a",
+      "link": "a[href]",
+      "date": ".badge"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "Main page has latest notices. May use dynamic loading for some content. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-003",
+    "name": "IBPS Notifications",
+    "url": "https://www.ibps.in/",
+    "monitoring_method": "webpage_html",
+    "category": "exam",
+    "check_frequency_hours": 6,
+    "selectors": {
+      "container": ".latest-updates",
+      "items": ".update-item",
+      "title": "a",
+      "link": "a[href]",
+      "date": ".date"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "Has CRP updates and notification pages. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-004",
+    "name": "NTA Exam Notices",
+    "url": "https://nta.ac.in/",
+    "monitoring_method": "webpage_html",
+    "category": "exam",
+    "check_frequency_hours": 6,
+    "selectors": {
+      "container": ".notification-section",
+      "items": ".notification-item",
+      "title": "a",
+      "link": "a[href]",
+      "date": ".noti-date"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "National Testing Agency. Has notification/updates sections. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-005",
+    "name": "National Scholarship Portal",
+    "url": "https://scholarships.gov.in/",
+    "monitoring_method": "webpage_html",
+    "category": "scholarship",
+    "check_frequency_hours": 12,
+    "selectors": {
+      "container": ".scholarship-list",
+      "items": ".scholarship-item",
+      "title": "a",
+      "link": "a[href]",
+      "date": ".date"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "Lists government scholarship schemes. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-006",
+    "name": "National Career Service",
+    "url": "https://www.ncs.gov.in/",
+    "monitoring_method": "webpage_html",
+    "category": "job",
+    "check_frequency_hours": 12,
+    "selectors": {
+      "container": ".job-listings",
+      "items": ".job-item",
+      "title": "a",
+      "link": "a[href]",
+      "date": ".posted-date"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "Government job portal. May have structured listings. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-007",
+    "name": "UGC Fellowships",
+    "url": "https://www.ugc.gov.in/",
+    "monitoring_method": "webpage_html",
+    "category": "fellowship",
+    "check_frequency_hours": 24,
+    "selectors": {
+      "container": ".latest-circulars",
+      "items": ".circular-item",
+      "title": "a",
+      "link": "a[href]",
+      "date": ".circular-date"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "University Grants Commission. Has fellowship/scholarship circulars. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-008",
+    "name": "MyGov Opportunities",
+    "url": "https://www.mygov.in/",
+    "monitoring_method": "webpage_html",
+    "category": "mixed",
+    "check_frequency_hours": 12,
+    "selectors": {
+      "container": ".group-tasks",
+      "items": ".views-row",
+      "title": ".field-content a",
+      "link": ".field-content a[href]",
+      "date": ".date-display-single"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "Citizen engagement platform. Has various opportunity listings. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-009",
+    "name": "AICTE Internships",
+    "url": "https://internship.aicte-india.org/",
+    "monitoring_method": "webpage_html",
+    "category": "internship",
+    "check_frequency_hours": 12,
+    "selectors": {
+      "container": ".internship-list",
+      "items": ".internship-card",
+      "title": ".card-title a",
+      "link": ".card-title a[href]",
+      "date": ".posted-date"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "AICTE internship portal. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  },
+  {
+    "source_id": "SRC-010",
+    "name": "ICAI Updates",
+    "url": "https://www.icai.org/",
+    "monitoring_method": "webpage_html",
+    "category": "mixed",
+    "check_frequency_hours": 12,
+    "selectors": {
+      "container": ".announcements",
+      "items": ".announcement-item",
+      "title": "a",
+      "link": "a[href]",
+      "date": ".date"
+    },
+    "status": "needs_verification",
+    "robots_txt_ok": "unchecked",
+    "notes": "Institute of Chartered Accountants of India. Relevant for finance/accounting students. CSS selectors need verification against live page structure. Verify robots.txt before enabling automated scraping."
+  }
+]

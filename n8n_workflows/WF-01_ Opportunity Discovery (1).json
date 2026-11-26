@@ -1,0 +1,1154 @@
+{
+  "name": "WF-01: Opportunity Discovery",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "8caf5dd7-8857-41c8-976d-4f81aaa36da1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the list of government sources to scrape\nconst sources = [\n  {\n    source_id: 'SRC-001',\n    name: 'UPSC What\\'s New',\n    url: 'https://www.upsc.gov.in/whats-new',\n    category: 'exam',\n    organization: 'UPSC'\n  },\n  {\n    source_id: 'SRC-002',\n    name: 'SSC Notice Board',\n    url: 'https://ssc.gov.in/',\n    category: 'exam',\n    organization: 'SSC'\n  },\n  {\n    source_id: 'SRC-003',\n    name: 'IBPS CRP Updates',\n    url: 'https://www.ibps.in/',\n    category: 'exam',\n    organization: 'IBPS'\n  },\n  {\n    source_id: 'SRC-004',\n    name: 'NTA Notices',\n    url: 'https://nta.ac.in/',\n    category: 'exam',\n    organization: 'NTA'\n  },\n  {\n    source_id: 'SRC-005',\n    name: 'National Scholarship Portal',\n    url: 'https://scholarships.gov.in/',\n    category: 'scholarship',\n    organization: 'NSP'\n  },\n  {\n    source_id: 'SRC-006',\n    name: 'National Career Service',\n    url: 'https://www.ncs.gov.in/',\n    category: 'job',\n    organization: 'NCS'\n  }\n];\n\n// Return each source as a separate item for SplitInBatches\nreturn sources.map(s => ({ json: s }));"
+      },
+      "id": "4f4c10ca-1b7c-4b84-a876-b48dc6ff450e",
+      "name": "Build Source List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "c18a09e4-4d5d-437a-8f35-823b39251210",
+      "name": "HTTP Request - Fetch Source",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        752,
+        64
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract genuine opportunity announcements from fetched HTML\n// Source metadata is recovered from the SplitInBatches item paired with each response\nconst crypto = require('crypto');\n\nconst items = $input.all();\nconst results = [];\n\nconst srcMeta = (idx) => { try { return $('SplitInBatches').itemMatching(idx).json || {}; } catch (e) { return {}; } };\n\n// ---------- helpers ----------\nconst decodeEntities = (s) => String(s || '')\n  .replace(/&nbsp;/gi, ' ')\n  .replace(/&#(\\d+);/g, (m, n) => String.fromCharCode(Number(n)))\n  .replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16)))\n  .replace(/&quot;/gi, '\"').replace(/&#39;|&apos;/gi, \"'\")\n  .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')\n  .replace(/&amp;/gi, '&');\n\n// Split an absolute URL into origin + path (+ query/hash) without relying on the URL global\nconst splitAbs = (u) => {\n  const m = /^(https?:)\\/\\/([^\\/?#]+)([^?#]*)([^#]*)(#.*)?$/i.exec(u);\n  if (!m) return null;\n  return { protocol: m[1].toLowerCase(), origin: m[1].toLowerCase() + '//' + m[2], path: m[3] || '/', query: m[4] || '' };\n};\n\nconst normalizePath = (path) => {\n  const out = [];\n  for (const seg of path.split('/')) {\n    if (seg === '..') { if (out.length > 1) out.pop(); }\n    else if (seg !== '.') out.push(seg);\n  }\n  let p = out.join('/');\n  if (!p.startsWith('/')) p = '/' + p;\n  return p;\n};\n\n// Resolve href against base; returns '' when it cannot produce a valid http(s) URL\nconst resolveUrl = (href, base) => {\n  let h = decodeEntities(href).trim();\n  if (!h) return '';\n  if (/^https?:\\/\\//i.test(h)) {\n    const a = splitAbs(h); if (!a) return '';\n    return (a.origin + normalizePath(a.path) + a.query).replace(/ /g, '%20');\n  }\n  const b = splitAbs(base || '');\n  if (!b) return '';\n  if (h.startsWith('//')) return (b.protocol + h).replace(/ /g, '%20');\n  let path, query = '';\n  const qIdx = h.search(/[?#]/);\n  const rawPath = qIdx >= 0 ? h.slice(0, qIdx) : h;\n  const rest = qIdx >= 0 ? h.slice(qIdx).replace(/#.*$/, '') : '';\n  if (rawPath === '') { path = b.path; query = rest || b.query; }\n  else if (rawPath.startsWith('/')) { path = rawPath; query = rest; }\n  else {\n    const dir = b.path.endsWith('/') ? b.path : b.path.replace(/[^\\/]*$/, '');\n    path = dir + rawPath; query = rest;\n  }\n  return (b.origin + normalizePath(path) + query).replace(/ /g, '%20');\n};\n\nconst isDocument = (u) => /\\.(pdf|docx?|xlsx?)(?:$|[?#])/i.test(u) || /\\.pdf/i.test(u.split('?')[0]);\n\n// Links that are never announcements\nconst BAD_HREF = /^(#|javascript:|mailto:|tel:|data:|sms:|whatsapp:)/i;\nconst BAD_HOST = /(^|\\.)(apps\\.apple\\.com|play\\.google\\.com|maps\\.app\\.goo\\.gl|goo\\.gl|google\\.com\\/maps|facebook\\.com|twitter\\.com|x\\.com|instagram\\.com|youtube\\.com|youtu\\.be|linkedin\\.com|t\\.me|wa\\.me|whatsapp\\.com|koo\\.in|threads\\.net)/i;\nconst BAD_PATH = /\\/(login|logout|signin|sign-in|signup|sign-up|register|registration-flow|search|sitemap|contact|contact-us|about|about-us|faq|faqs|help|feedback|privacy|privacy-policy|terms|disclaimer|accessibility|screen-reader|copyright|hyperlink-policy|job-listing|jobseeker-list|job-post|home)(\\/|$|\\?)/i;\n\n// Navigation / menu / footer / category labels (whole-title or leading phrases)\nconst NAV_EXACT = /^(home|about( us)?|contact( us)?|login|log in|logout|register|sign ?in|sign ?up|search|skip to (main )?content|skip|menu|back|top|more|read more|view all|view more|click here|faqs?|help|feedback|sitemap|site map|privacy policy|terms( (and|&) conditions)?|disclaimer|accessibility( statement)?|screen reader( access)?|copyright( policy)?|hyperlink policy|rti|tenders?|careers?|jobseekers?|for jobseekers|employers?|for employers|internships?|job fairs?|scholarships?|fellowships?|examinations?|exams?|results?|notifications?|notices?|recruitments?|vacancies|admissions?|what'?s new|latest updates?|archives?|news|announcements?|circulars?|downloads?|forms?|gallery|events?|education|health|hospitality|manufacturing)$/i;\nconst NAV_PREFIX = /^(search for|find |post new|create |participate in|download on|get it on|list of|for (jobseekers|employers)|jobs (in|for) |about |view |browse |explore |go to |visit |follow us|share on|login|register|sign )/i;\nconst NAV_CONTAINS = /(flowchart|portal$|app store|google play|blacklisted|helpline|toll free|customer care|user manual|how to register|registration flow|website policies|web information manager)/i;\n\n// Genuine announcement signals (must appear in the TITLE, not only in the URL)\nconst STRONG = /\\b(recruitment|notification|advertisement|advt\\.?|vacanc(y|ies)|examination|exam\\b|admit card|e-admit|result|marks|answer key|interview|walk-?in|internship|scholarship|fellowship|admission|application|apply|last date|engagement of|appointment of|selection|shortlist|syllabus|cut-?off|crp\\b|posts?\\b|apprentice|trainee|counselling|merit list)\\b/i;\nconst WEAK_STUDENT = /\\b(programme|program|scheme|award|competition)\\b/i;\nconst STUDENT_CTX = /\\b(student|students|youth|young|graduate|post-?graduate|phd|research|apply|application|registration|online|20\\d\\d)\\b/i;\nconst APPLY_SIGNAL = /\\b(apply|application form|online application|registration|register online)\\b/i;\nconst APPLY_URL = /(apply|application|registration|onlineform|online-form)/i;\n\nconst isSpecific = (title, url) => {\n  const words = title.split(/\\s+/).filter(Boolean).length;\n  return words >= 4 || /\\b(19|20)\\d\\d\\b/.test(title) || /\\d/.test(title) || isDocument(url);\n};\n\n// Remove blocks that only hold navigation, chrome or code\nconst stripChrome = (html) => html\n  .replace(/<!--[\\s\\S]*?-->/g, ' ')\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<noscript[\\s\\S]*?<\\/noscript>/gi, ' ')\n  .replace(/<nav\\b[\\s\\S]*?<\\/nav>/gi, ' ')\n  .replace(/<header\\b[\\s\\S]*?<\\/header>/gi, ' ')\n  .replace(/<footer\\b[\\s\\S]*?<\\/footer>/gi, ' ');\n\nfor (const [idx, item] of items.entries()) {\n  try {\n    const src = srcMeta(idx);\n    const rawHtml = typeof item.json.data === 'string' ? item.json.data : (item.json.body || '');\n    const sourceId = item.json.source_id || src.source_id || 'SRC-000';\n    const org = item.json.organization || src.organization || 'Unknown';\n    const sourceUrl = item.json.url || src.url || '';\n    const category = item.json.category || src.category || 'exam';\n    const today = new Date().toISOString().slice(0, 10);\n\n    // Honour <base href> when present, resolved against the source URL\n    const baseMatch = /<base[^>]+href=[\"']([^\"']*)[\"']/i.exec(rawHtml);\n    const baseUrl = baseMatch ? (resolveUrl(baseMatch[1], sourceUrl) || sourceUrl) : sourceUrl;\n\n    const html = stripChrome(rawHtml);\n    const linkRegex = /<a\\b[^>]*?href\\s*=\\s*[\"']([^\"']*)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi;\n    let match;\n    const extracted = [];\n    const seenUrls = new Set();\n\n    while ((match = linkRegex.exec(html)) !== null) {\n      const rawHref = decodeEntities(match[1]).trim();\n      const title = decodeEntities(match[2].replace(/<[^>]*>/g, ' ')).replace(/\\s+/g, ' ').trim();\n\n      // 1. Reject empty / placeholder / javascript / non-web links\n      if (!rawHref || BAD_HREF.test(rawHref)) continue;\n\n      // 2. Resolve to an absolute URL; skip anything that cannot be resolved\n      const linkUrl = resolveUrl(rawHref, baseUrl);\n      if (!/^https?:\\/\\//i.test(linkUrl)) continue;\n      if (BAD_HOST.test(linkUrl)) continue;\n      const doc = isDocument(linkUrl);\n      if (!doc && BAD_PATH.test(linkUrl.replace(/^https?:\\/\\/[^\\/]+/i, ''))) continue;\n\n      // 3. Reject navigation / menu / footer / category labels\n      if (!title || title.length < 8 || title.length > 400) continue;\n      if (NAV_EXACT.test(title) || NAV_PREFIX.test(title) || NAV_CONTAINS.test(title)) continue;\n\n      // 4. Require a genuine announcement signal in the title, plus specificity\n      const strong = STRONG.test(title);\n      const student = WEAK_STUDENT.test(title) && STUDENT_CTX.test(title);\n      if (!strong && !student) continue;\n      if (!isSpecific(title, linkUrl)) continue;\n\n      if (seenUrls.has(linkUrl + '|' + title.toLowerCase())) continue;\n      seenUrls.add(linkUrl + '|' + title.toLowerCase());\n\n      // Publication date: only when the title reliably identifies it; never fall back to today\n      const dateRegex = /(\\d{2}[\\/\\-.]\\d{2}[\\/\\-.]\\d{4})|(\\d{4}[\\/\\-.]\\d{2}[\\/\\-.]\\d{2})/g;\n      const PUB_CUE = /\\b(dated|dt\\.?|date of (publication|issue|notice)|publication date|notice date|published(\\s+on)?|issued(\\s+on)?|notified(\\s+on)?|uploaded(\\s+on)?|posted(\\s+on)?|released(\\s+on)?)\\s*[:\\-]?\\s*$/i;\n      const EVENT_TITLE = /\\b(interview|walk-?in|exam|examination|test|cbt|viva|skill test|typing|physical|document verification|counsell?ing|admit card|e-admit|last date|deadline|closing date|due date|schedule|scheduled|held|conducted|commenc\\w*|extended|extension|reporting|joining)\\b/i;\n      const toIso = (s) => {\n        const parts = s.split(/[\\/\\-.]/);\n        const iso = parts[0].length === 4 ? parts.join('-') : parts[2] + '-' + parts[1] + '-' + parts[0];\n        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(iso)) return '';\n        const mo = Number(iso.slice(5, 7)), d = Number(iso.slice(8, 10));\n        return (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) ? iso : '';\n      };\n      const titleDates = [...title.matchAll(dateRegex)];\n      let publicationDate = '';\n      // A. A date immediately preceded by an explicit publication cue (\"dated\", \"published on\", ...)\n      for (const m of titleDates) {\n        const before = title.slice(Math.max(0, m.index - 40), m.index);\n        if (PUB_CUE.test(before)) { publicationDate = toIso(m[0]); if (publicationDate) break; }\n      }\n      // B. Exactly one date and nothing in the title marks it as an event/deadline date\n      if (!publicationDate && titleDates.length === 1 && !EVENT_TITLE.test(title)) {\n        publicationDate = toIso(titleDates[0][0]);\n      }\n\n      // Application URL only when the link itself is an application/registration link\n      const applicationUrl = (APPLY_SIGNAL.test(title) || APPLY_URL.test(linkUrl)) ? linkUrl : '';\n\n      // SHA-256 hash for deduplication (unchanged formula: title | org | url)\n      const hashInput = title.toLowerCase() + '|' + org.toLowerCase() + '|' + linkUrl.toLowerCase();\n      const hash = crypto.createHash('sha256').update(hashInput).digest('hex');\n\n      const dateStr = today.replace(/-/g, '');\n      const hexSuffix = crypto.randomBytes(2).toString('hex');\n      const oppId = 'OPP-' + dateStr + '-' + hexSuffix;\n\n      extracted.push({\n        ID: oppId,\n        Title: title.substring(0, 200),\n        Organization: org,\n        Category: category,\n        Description: title,\n        Qualification: 'Not specified',\n        Age_Criteria: 'Not specified',\n        Location: 'India',\n        Opening_Date: '',\n        Application_Deadline: '',\n        Exam_Date: '',\n        Notification_URL: linkUrl,\n        Application_URL: applicationUrl,\n        Publication_Date: publicationDate,\n        Source_ID: sourceId,\n        Status: 'new',\n        Priority: '',\n        Relevance_Score: '',\n        Eligibility_Status: '',\n        Eligibility_Reason: '',\n        Summary: '',\n        Date_Found: today,\n        Hash: hash,\n        Notified: 'no',\n        Last_Notified_Date: ''\n      });\n    }\n\n    // Deduplicate within this batch by hash\n    const seen = new Set();\n    for (const opp of extracted) {\n      if (!seen.has(opp.Hash)) {\n        seen.add(opp.Hash);\n        results.push({ json: { ...opp, _sourceId: sourceId, _sourceName: org, _itemsFound: extracted.length } });\n      }\n    }\n\n    if (extracted.length === 0) {\n      results.push({ json: { _noResults: true, _sourceId: sourceId, _sourceName: org, _itemsFound: 0 } });\n    }\n  } catch (error) {\n    results.push({ json: {\n      _error: true,\n      _errorMessage: error.message,\n      _sourceId: item.json.source_id || 'SRC-000',\n      _sourceName: item.json.organization || 'Unknown',\n      _itemsFound: 0\n    }});\n  }\n}\n\nreturn results;"
+      },
+      "id": "b33ea845-7581-4848-8b05-5f735f176147",
+      "name": "Extract Opportunities",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Opportunities",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "b96fb7ac-4c1a-4aef-a815-ed8c305c3b8c",
+      "name": "Read Existing Hashes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        64
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compare extracted opportunity hashes against existing hashes in the sheet\n// Input 0: Extracted opportunities from 'Extract Opportunities'\n// Input 1: Existing hashes from 'Read Existing Hashes'\n\n// Read Existing Hashes replaces the item stream, so read extracted items explicitly\nconst extractedItems = $('Extract Opportunities').all();\n\n// Build a Set of existing hashes from the second input\n// (The Google Sheets read node returns rows with Hash column)\nconst existingHashes = new Set();\ntry {\n  const hashItems = $('Read Existing Hashes').all();\n  for (const item of hashItems) {\n    const h = item.json.Hash;\n    if (h !== undefined && h !== null && String(h).trim() !== '') {\n      existingHashes.add(String(h).trim());\n    }\n  }\n} catch (e) {\n  // If no existing data, that's fine — all items are new\n}\n\n// Filter to only new opportunities (hash not in existing set)\nconst newItems = [];\nlet totalFound = 0;\n\nfor (const item of extractedItems) {\n  // Skip error/no-result metadata items\n  if (item.json._noResults || item.json._error) continue;\n  // Never let an error object or hash-less item through as an opportunity\n  if (item.json.error || !item.json.Hash || !item.json.ID) continue;\n\n  totalFound++;\n\n  if (!existingHashes.has(String(item.json.Hash).trim())) {\n    newItems.push(item);\n  }\n}\n\n// Store counts for logging\nif (newItems.length === 0) {\n  // Return a metadata item so we can still log\n  return [{ json: {\n    _noNewItems: true,\n    _totalFound: totalFound,\n    _newCount: 0,\n    _sourceId: extractedItems[0]?.json?._sourceId || '',\n    _sourceName: extractedItems[0]?.json?._sourceName || ''\n  }}];\n}\n\n// Add counts to each item for logging later\nreturn newItems.map(item => ({\n  json: {\n    ...item.json,\n    _totalFound: totalFound,\n    _newCount: newItems.length\n  }\n}));"
+      },
+      "id": "53da2df0-29a1-4335-a130-647a7f93d515",
+      "name": "Filter Duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1504,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-new-items",
+              "leftValue": "={{ $json._noNewItems === true ? 0 : Number($json._newCount || 0) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ffbc4579-c8d9-4e68-a5b7-c6995b71ad3f",
+      "name": "Has New Items?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1744,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Opportunities",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Title": "={{ $json.Title }}",
+            "Organization": "={{ $json.Organization }}",
+            "Category": "={{ $json.Category }}",
+            "Description": "={{ $json.Description }}",
+            "Qualification": "={{ $json.Qualification }}",
+            "Age_Criteria": "={{ $json.Age_Criteria }}",
+            "Location": "={{ $json.Location }}",
+            "Opening_Date": "={{ $json.Opening_Date }}",
+            "Application_Deadline": "={{ $json.Application_Deadline }}",
+            "Exam_Date": "={{ $json.Exam_Date }}",
+            "Notification_URL": "={{ $json.Notification_URL }}",
+            "Application_URL": "={{ $json.Application_URL }}",
+            "Publication_Date": "={{ $json.Publication_Date }}",
+            "Source_ID": "={{ $json.Source_ID }}",
+            "Status": "={{ $json.Status }}",
+            "Priority": "={{ $json.Priority }}",
+            "Relevance_Score": "={{ $json.Relevance_Score }}",
+            "Eligibility_Status": "={{ $json.Eligibility_Status }}",
+            "Eligibility_Reason": "={{ $json.Eligibility_Reason }}",
+            "Summary": "={{ $json.Summary }}",
+            "Date_Found": "={{ $json.Date_Found }}",
+            "Hash": "={{ $json.Hash }}",
+            "Notified": "={{ $json.Notified }}",
+            "Last_Notified_Date": "={{ $json.Last_Notified_Date }}"
+          },
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Organization",
+              "displayName": "Organization",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Qualification",
+              "displayName": "Qualification",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Age_Criteria",
+              "displayName": "Age_Criteria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Opening_Date",
+              "displayName": "Opening_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Application_Deadline",
+              "displayName": "Application_Deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Exam_Date",
+              "displayName": "Exam_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notification_URL",
+              "displayName": "Notification_URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Application_URL",
+              "displayName": "Application_URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Publication_Date",
+              "displayName": "Publication_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Relevance_Score",
+              "displayName": "Relevance_Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Eligibility_Status",
+              "displayName": "Eligibility_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Eligibility_Reason",
+              "displayName": "Eligibility_Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date_Found",
+              "displayName": "Date_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Hash",
+              "displayName": "Hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notified",
+              "displayName": "Notified",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last_Notified_Date",
+              "displayName": "Last_Notified_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "bf3feb1e-14fa-457c-9723-bed0d5334886",
+      "name": "Append New Opportunities",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        -48
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "181846355",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=181846355"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ 'LOG-' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) }}",
+            "Source_ID": "={{ $('Filter Duplicates').first().json._sourceId }}",
+            "Source_Name": "={{ $('Filter Duplicates').first().json._sourceName }}",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace('T', ' ') }}",
+            "Status": "success",
+            "Items_Found": "={{ $('Filter Duplicates').first().json._totalFound || 0 }}",
+            "New_Items": "={{ $('Filter Duplicates').first().json._newCount || 0 }}",
+            "Error_Message": ""
+          },
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "57a8f596-6159-4b89-a4aa-00a8a05d5592",
+      "name": "Log Success",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2256,
+        64
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "cc61662a-6a91-4702-a8b8-2ef76ab21671",
+      "name": "SplitInBatches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        496,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "181846355",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=181846355"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ 'LOG-' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) }}",
+            "Source_ID": "={{ $('Filter Duplicates').first().json._sourceId || '' }}",
+            "Source_Name": "={{ $('Filter Duplicates').first().json._sourceName || '' }}",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace('T', ' ') }}",
+            "Status": "success",
+            "Items_Found": "={{ $('Filter Duplicates').first().json._totalFound || 0 }}",
+            "New_Items": "0",
+            "Error_Message": ""
+          },
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8e46cf2b-78bb-4a1e-bc28-3aaadc96c524",
+      "name": "Log Skip (No New Items)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        208
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "181846355",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=181846355"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ 'LOG-ERR-' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) }}",
+            "Source_ID": "={{ (() => { try { return $('SplitInBatches').item.json.source_id || '' } catch (e) { return '' } })() }}",
+            "Source_Name": "={{ (() => { try { return $('SplitInBatches').item.json.organization || '' } catch (e) { return '' } })() }}",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace('T', ' ') }}",
+            "Status": "error",
+            "Items_Found": "0",
+            "New_Items": "0",
+            "Error_Message": "={{ 'HTTP fetch failed: ' + ($json.error?.message || (typeof $json.error === 'string' ? $json.error : ($json.message || 'Unknown error'))) }}"
+          },
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1c56879b-6adb-43e8-8f74-8762b6eda1b1",
+      "name": "Log Source Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1008,
+        256
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "a66aec7a-c78d-4742-bd4e-4fd4e5a5db93",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "181846355",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=181846355"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ 'LOG-ERR-' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) }}",
+            "Source_ID": "",
+            "Source_Name": "",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace('T', ' ') }}",
+            "Status": "error",
+            "Items_Found": "0",
+            "New_Items": "0",
+            "Error_Message": "={{ $json.execution?.error?.message || 'Unknown error' }}"
+          },
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "18450984-fce3-4cbd-9c86-7a858552bf3c",
+      "name": "Log Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        352
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        -128
+      ],
+      "id": "6ba5771f-c149-4001-ad24-dec90837c94c",
+      "name": "When Executed by Another Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Source List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Source List": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - Fetch Source": {
+      "main": [
+        [
+          {
+            "node": "Extract Opportunities",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Source Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Hashes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Hashes": {
+      "main": [
+        [
+          {
+            "node": "Filter Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Has New Items?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Items?": {
+      "main": [
+        [
+          {
+            "node": "Append New Opportunities",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Skip (No New Items)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append New Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Log Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Success": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitInBatches": {
+      "main": [
+        [],
+        [
+          {
+            "node": "HTTP Request - Fetch Source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Skip (No New Items)": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Source Error": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Build Source List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "32ab6af1-e627-4b8e-924f-9806e7fcc46c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1823b194fd93bae52af75cce08d36268b225d4dd4ad67c2808c53e173d0cc0a8"
+  },
+  "nodeGroups": [],
+  "id": "6cUZoYVjk7sNA7SR",
+  "tags": []
+}

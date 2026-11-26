@@ -1,0 +1,807 @@
+{
+  "name": "WF-03 Instant Telegram Notifications - Fixed",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 181846355,
+          "mode": "list",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=181846355"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ 'LOG-NTF-ERR-' + Date.now() }}",
+            "Source_Name": "WF-03 Notifications",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace('T', ' ') }}",
+            "Status": "error",
+            "Items_Found": "0",
+            "New_Items": "0",
+            "Error_Message": "={{ $json.execution?.error?.message || 'Notification error' }}"
+          },
+          "matchingColumns": [
+            "Log_ID"
+          ],
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "28db2790-55e4-4ad5-a5d5-d1d26abfb785",
+      "name": "Log Error1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1856,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c5f9daae-4d74-4853-a564-64c4f04ea853",
+      "name": "No Items - Stop1",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2608,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 157606608,
+          "mode": "list",
+          "cachedResultName": "Notification_History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=157606608"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Priority": "={{ $('Format Alert Message1').item.json.Priority }}",
+            "Title": "={{ $('Format Alert Message1').item.json.Title }}",
+            "Opportunity_ID": "={{ $('Format Alert Message1').item.json.ID }}",
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "Channel": "Telegram",
+            "Status": "Sent",
+            "Type": "instant"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Opportunity_ID",
+              "displayName": "Opportunity_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Channel",
+              "displayName": "Channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Type",
+              "displayName": "Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c1f7a0a2-2bd5-4e83-a985-91c7aef34028",
+      "name": "Log Notification1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3600,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Opportunities"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $('Format Alert Message1').item.json.ID }}",
+            "Notified": "yes",
+            "Last_Notified_Date": "={{ new Date().toISOString().slice(0, 19).replace('T', ' ') }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Organization",
+              "displayName": "Organization",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Qualification",
+              "displayName": "Qualification",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Age_Criteria",
+              "displayName": "Age_Criteria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Opening_Date",
+              "displayName": "Opening_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Application_Deadline",
+              "displayName": "Application_Deadline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Exam_Date",
+              "displayName": "Exam_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notification_URL",
+              "displayName": "Notification_URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Application_URL",
+              "displayName": "Application_URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Publication_Date",
+              "displayName": "Publication_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Relevance_Score",
+              "displayName": "Relevance_Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Eligibility_Status",
+              "displayName": "Eligibility_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Eligibility_Reason",
+              "displayName": "Eligibility_Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Date_Found",
+              "displayName": "Date_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Hash",
+              "displayName": "Hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notified",
+              "displayName": "Notified",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last_Notified_Date",
+              "displayName": "Last_Notified_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "d456ddb5-5fc3-44bf-a7fe-57ab3b46da6c",
+      "name": "Mark as Notified1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3344,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8600319922",
+        "text": "={{ $json._message }}",
+        "additionalFields": {
+          "disable_web_page_preview": true,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "3d484cb1-43b8-4c2b-a994-3b28dd5823f4",
+      "name": "Send Telegram Alert1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3104,
+        320
+      ],
+      "webhookId": "28aae334-600d-4a1a-a608-5126e02a376a",
+      "credentials": {
+        "telegramApi": {
+          "id": "8Y3T0Fd5uX5PAnGy",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Format a Telegram alert message for a new opportunity\nconst item = $input.first().json;\n\nconst safe = (v) => String(v ?? '').replace(/([_*`\\[])/g, '\\\\$1');\n\nconst title = safe(item.Title || 'Untitled Opportunity');\nconst org = safe(item.Organization || '');\nconst category = safe(item.Category || '');\nconst summary = safe(item.Summary || item.Description || '');\nconst deadline = safe(item.Application_Deadline || 'Not specified');\nconst score = item.Relevance_Score ?? 'N/A';\nconst eligibility = safe(\n  (item.Eligibility_Status || 'Unknown').replace(/_/g, ' ')\n);\nconst reason = safe(item.Eligibility_Reason || '');\nconst notifUrl = item.Notification_URL || '';\nconst applyUrl = item.Application_URL || '';\nconst priority = String(item.Priority || 'medium').toLowerCase();\n\nconst priorityIcon =\n  priority === 'high' ? '🔴' :\n  priority === 'medium' ? '🟡' : '🟢';\n\nlet message = `🔔 *New Opportunity Alert!* ${priorityIcon}\\n\\n`;\nmessage += `📌 *${title}*\\n`;\nif (org) message += `🏛️ ${org}\\n`;\nif (category) message += `📂 ${category}\\n`;\nmessage += '\\n';\n\nif (summary) message += `${summary.substring(0, 300)}\\n\\n`;\n\nmessage += `📅 Deadline: ${deadline}\\n`;\nmessage += `🎯 Relevance: ${score}/100 — ${eligibility}\\n`;\n\nif (reason) message += `💡 ${reason.substring(0, 200)}\\n`;\n\nmessage += '\\n';\nif (notifUrl) message += `🔗 Official: ${notifUrl}\\n`;\nif (applyUrl && applyUrl !== notifUrl) {\n  message += `📝 Apply: ${applyUrl}\\n`;\n}\nmessage += '\\n⚠️ Always verify on the official source.';\n\nif (message.length > 4096) {\n  message = message.substring(0, 4090) + '\\n...';\n}\n\nreturn [{\n  json: {\n    ...item,\n    _message: message,\n    _preview: message.substring(0, 100)\n  }\n}];\n"
+      },
+      "id": "8d10b4fa-64cd-41ac-ab20-34054d62ed00",
+      "name": "Format Alert Message1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2848,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "4611ddbc-99ef-443e-9769-1b2fe23f75df",
+      "name": "SplitInBatches1",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2608,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Opportunities",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "6a1c6160-9fe2-4422-a721-002966d7fbec",
+      "name": "Read Opportunities1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1856,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "3f6d114d-4d28-4780-8d19-c8bbbb87447b",
+      "name": "Schedule Trigger1",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1600,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "condition-no-items",
+              "leftValue": "={{ $json._noItems }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "looseTypeValidation": true
+        }
+      },
+      "id": "7be3d2ac-0659-4012-b1ac-4560a020d0de",
+      "name": "Has Unnotified?1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2352,
+        320
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Log Notification1": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Notified1": {
+      "main": [
+        [
+          {
+            "node": "Log Notification1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram Alert1": {
+      "main": [
+        [
+          {
+            "node": "Mark as Notified1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Alert Message1": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Alert1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitInBatches1": {
+      "main": [
+        [
+          {
+            "node": "No Items - Stop1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Alert Message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Opportunities1": {
+      "main": [
+        [
+          {
+            "node": "Has Unnotified?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Read Opportunities1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Unnotified?1": {
+      "main": [
+        [
+          {
+            "node": "No Items - Stop1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SplitInBatches1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "e230da9a-74b9-4f5d-ae87-62d3fa32bb8b",
+  "meta": {
+    "instanceId": "1823b194fd93bae52af75cce08d36268b225d4dd4ad67c2808c53e173d0cc0a8"
+  },
+  "nodeGroups": [],
+  "id": "isFPecdDssZPlp9j",
+  "tags": []
+}

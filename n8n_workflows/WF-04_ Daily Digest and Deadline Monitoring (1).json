@@ -1,0 +1,751 @@
+{
+  "name": "WF-04: Daily Digest and Deadline Monitoring",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "7b7fdd59-dfff-4909-a0a5-7a3a022643bd",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Opportunities",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "e1e81acd-780a-41b3-a470-b3f47ee4a7a3",
+      "name": "Read All Active",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        96
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c9447932-6102-4f71-8561-0848a2b0b0ef",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1328,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 157606608,
+          "mode": "list",
+          "cachedResultName": "Notification_History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=157606608"
+        },
+        "options": {}
+      },
+      "id": "6e7d4455-a998-4ff6-8346-0f3e7e251277",
+      "name": "Read Notification History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        304
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// INDIA OPPORTUNITY RADAR - DAILY DIGEST AND DEADLINE REMINDERS\n\nconst TZ = 'Asia/Kolkata';\nconst MAX_LEN = 3800;\n\nfunction safeAll(name) {\n  try { return $(name).all(); } catch (e) { return []; }\n}\n\nfunction str(v) {\n  return v === undefined || v === null ? '' : String(v).trim();\n}\n\nfunction esc(v) {\n  return str(v)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n}\n\nfunction dayKey(d) {\n  return new Intl.DateTimeFormat('en-CA', {\n    timeZone: TZ,\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit'\n  }).format(d);\n}\n\nfunction toIsoDate(v) {\n  if (typeof v === 'number' && v > 20000 && v < 80000) {\n    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);\n    return d.toISOString().slice(0, 10);\n  }\n\n  const s = str(v);\n  if (!s) return '';\n\n  let m = s.match(/^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})/);\n  if (m) {\n    return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');\n  }\n\n  m = s.match(/^([0-9]{1,2})[./-]([0-9]{1,2})[./-]([0-9]{4})$/);\n  if (m) {\n    return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');\n  }\n\n  return '';\n}\n\nfunction diffDays(fromIso, toIso) {\n  const a = fromIso.split('-').map(Number);\n  const b = toIso.split('-').map(Number);\n\n  return Math.round(\n    (Date.UTC(b[0], b[1] - 1, b[2]) -\n     Date.UTC(a[0], a[1] - 1, a[2])) / 86400000\n  );\n}\n\nconst now = new Date();\nconst today = dayKey(now);\nconst yesterday = dayKey(new Date(now.getTime() - 86400000));\n\n// Read opportunities\nconst opportunities = safeAll('Read All Active')\n  .map(i => i.json || {})\n  .filter(r => str(r.ID) || str(r.Title));\n\nconst active = opportunities.filter(\n  r => str(r.Status).toLowerCase() === 'active'\n);\n\n// Read previously sent deadline reminders\nconst sent = new Set();\n\nfor (const i of safeAll('Read Notification History')) {\n  const h = i.json || {};\n  const id = str(h.Opportunity_ID);\n  const type = str(h.Type).toLowerCase();\n\n  if (id && type.startsWith('deadline_')) {\n    sent.add(id + '|' + type);\n  }\n}\n\n// New opportunities found today or yesterday\nconst newItems = active.filter(r => {\n  const found = toIsoDate(r.Date_Found);\n  return found && found >= yesterday && found <= today;\n});\n\n// Deadline reminder configuration\nconst TYPES = {\n  0: 'deadline_today',\n  1: 'deadline_1d',\n  3: 'deadline_3d',\n  7: 'deadline_7d',\n  14: 'deadline_14d'\n};\n\nconst LABELS = {\n  0: 'Deadline TODAY',\n  1: '1 day left',\n  3: '3 days left',\n  7: '7 days left',\n  14: '14 days left'\n};\n\nconst ICONS = {\n  0: '🔴',\n  1: '🔴',\n  3: '🟠',\n  7: '🟡',\n  14: '🟢'\n};\n\n// Detect eligible deadline reminders\nconst deadlineAlerts = [];\nconst seen = new Set();\n\nfor (const r of active) {\n  const deadline = toIsoDate(r.Application_Deadline);\n  if (!deadline) continue;\n\n  const daysLeft = diffDays(today, deadline);\n  if (daysLeft < 0) continue;\n  if (!Object.prototype.hasOwnProperty.call(TYPES, daysLeft)) continue;\n\n  const id = str(r.ID);\n  if (!id) continue;\n\n  const type = TYPES[daysLeft];\n  const key = id + '|' + type;\n\n  if (sent.has(key) || seen.has(key)) continue;\n\n  seen.add(key);\n\n  deadlineAlerts.push({\n    ID: id,\n    Title: str(r.Title) || 'Untitled',\n    Organization: str(r.Organization),\n    Priority: str(r.Priority) || 'medium',\n    Application_Deadline: deadline,\n    Application_URL: str(r.Application_URL),\n    _daysLeft: daysLeft,\n    _label: LABELS[daysLeft],\n    _emoji: ICONS[daysLeft],\n    _notifType: type\n  });\n}\n\ndeadlineAlerts.sort((a, b) => a._daysLeft - b._daysLeft);\n\n// Telegram message header\nconst header = [\n  '📋 <b>India Opportunity Radar - Daily Digest</b>',\n  '📅 ' + esc(today),\n  '',\n  '🆕 New opportunities: ' + newItems.length,\n  '⏰ Deadline reminders: ' + deadlineAlerts.length\n].join('\\n');\n\nconst footer =\n  '\\n\\n⚠️ Please verify all details and deadlines on the official websites before applying.';\n\n// Build structured message blocks\nconst blocks = [];\n\nif (deadlineAlerts.length > 0) {\n  blocks.push({\n    text: '\\n\\n<b>⏰ DEADLINE REMINDERS</b>',\n    kind: 'header'\n  });\n\n  for (const a of deadlineAlerts) {\n    let b = '\\n' + a._emoji + ' <b>' + esc(a._label) +\n      '</b>: ' + esc(a.Title);\n\n    if (a.Organization) b += ' - ' + esc(a.Organization);\n\n    b += '\\n   Deadline: ' + esc(a.Application_Deadline);\n\n    if (a.Application_URL) {\n      b += '\\n   Apply: ' + esc(a.Application_URL);\n    }\n\n    blocks.push({\n      text: b,\n      kind: 'deadline',\n      alert: a\n    });\n  }\n}\n\nif (newItems.length > 0) {\n  blocks.push({\n    text: '\\n\\n<b>🆕 NEW OPPORTUNITIES</b>',\n    kind: 'header'\n  });\n\n  for (const r of newItems) {\n    let b = '\\n• <b>' + esc(str(r.Title) || 'Untitled') + '</b>';\n\n    if (str(r.Organization)) {\n      b += ' - ' + esc(r.Organization);\n    }\n\n    b += '\\n   Deadline: ' +\n      esc(toIsoDate(r.Application_Deadline) ||\n          str(r.Application_Deadline) ||\n          'Not announced');\n\n    if (str(r.Application_URL)) {\n      b += '\\n   Apply: ' + esc(r.Application_URL);\n    }\n\n    blocks.push({\n      text: b,\n      kind: 'new',\n      item: r\n    });\n  }\n}\n\n// Assemble message and track only included records\nlet message = header;\nlet omitted = 0;\n\nconst includedDeadlineAlerts = [];\nconst includedNewItems = [];\n\nfor (const block of blocks) {\n  const b = block.text;\n\n  if (message.length + b.length + footer.length + 60 > MAX_LEN) {\n    omitted++;\n    continue;\n  }\n\n  message += b;\n\n  if (block.kind === 'deadline' && block.alert) {\n    includedDeadlineAlerts.push(block.alert);\n  }\n\n  if (block.kind === 'new' && block.item) {\n    includedNewItems.push(block.item);\n  }\n}\n\nif (omitted > 0) {\n  message += '\\n\\n…and ' + omitted +\n    ' more item(s) not shown (message length limit).';\n}\n\nmessage += footer;\n\n// Final output\nreturn [{\n  json: {\n    _hasContent:\n      includedNewItems.length > 0 ||\n      includedDeadlineAlerts.length > 0,\n\n    _digestMessage: message,\n    _newCount: includedNewItems.length,\n    _deadlineAlerts: includedDeadlineAlerts,\n    _deadlineCount: includedDeadlineAlerts.length\n  }\n}];\n"
+      },
+      "id": "11d1dc44-677f-48ac-835b-fbdc84417edb",
+      "name": "Build Digest and Deadlines",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-has-content",
+              "leftValue": "={{ $json._hasContent }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "22c0b955-0f46-43ef-b36b-741f5b53b6f6",
+      "name": "Has Content?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        848,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8600319922",
+        "text": "={{ $json._digestMessage }}",
+        "additionalFields": {
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "5c9ceae2-1acc-4847-b618-6531153cca98",
+      "name": "Send Digest",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        0
+      ],
+      "webhookId": "23ebfd43-517c-47a6-85d6-44f5ab955333",
+      "credentials": {
+        "telegramApi": {
+          "id": "8Y3T0Fd5uX5PAnGy",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 157606608,
+          "mode": "list",
+          "cachedResultName": "Notification_History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=157606608"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ new Date().toISOString() }}",
+            "Opportunity_ID": "digest",
+            "Title": "Daily Digest",
+            "Priority": "medium",
+            "Channel": "Telegram",
+            "Status": "sent",
+            "Type": "digest"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Opportunity_ID",
+              "displayName": "Opportunity_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Channel",
+              "displayName": "Channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Type",
+              "displayName": "Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "6aa402ea-bff5-4f2e-a2f9-b3e3da68cc09",
+      "name": "Log Digest Notification",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        0
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// One Notification_History record per deadline reminder included in the sent digest\nlet data = {};\ntry { data = $('Build Digest and Deadlines').first().json || {}; } catch (e) { data = {}; }\nconst alerts = Array.isArray(data._deadlineAlerts) ? data._deadlineAlerts : [];\nif (alerts.length === 0) return [];\n\nconst timestamp = new Date().toISOString();\nconst seen = new Set();\nconst out = [];\nfor (const a of alerts) {\n  const id = String(a.ID || '').trim();\n  const type = String(a._notifType || '').trim();\n  if (!id || !type) continue;\n  const key = id + '|' + type;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  out.push({\n    json: {\n      Timestamp: timestamp,\n      Opportunity_ID: id,\n      Title: a.Title || 'Untitled',\n      Priority: a.Priority || 'medium',\n      Channel: 'Telegram',\n      Status: 'sent',\n      Type: type\n    }\n  });\n}\nreturn out;\n"
+      },
+      "id": "88b99c10-9125-454a-b7f0-298d685b0a10",
+      "name": "Log Deadline Reminders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 157606608,
+          "mode": "list",
+          "cachedResultName": "Notification_History",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=157606608"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.Timestamp }}",
+            "Opportunity_ID": "={{ $json.Opportunity_ID }}",
+            "Title": "={{ $json.Title }}",
+            "Priority": "={{ $json.Priority }}",
+            "Channel": "={{ $json.Channel }}",
+            "Status": "={{ $json.Status }}",
+            "Type": "={{ $json.Type }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Opportunity_ID",
+              "displayName": "Opportunity_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Channel",
+              "displayName": "Channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Type",
+              "displayName": "Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "81ec1a18-48ba-486b-8394-1c59cdb6be79",
+      "name": "Write Deadline Logs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2080,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "d964811e-b271-4713-add4-47b9c6fd2627",
+      "name": "No Content - Stop",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        256
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "10dc57f2-01a4-4057-8a8b-f53300588450",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio",
+          "mode": "list",
+          "cachedResultName": "India Opportunity Radar",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 181846355,
+          "mode": "list",
+          "cachedResultName": "Monitoring_Logs",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio/edit#gid=181846355"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ 'LOG-DIG-ERR-' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) }}",
+            "Source_ID": "={{ $json.workflow?.id || '' }}",
+            "Source_Name": "={{ ($json.workflow?.name || 'WF-04 Digest') + ($json.execution?.lastNodeExecuted ? ' / ' + $json.execution.lastNodeExecuted : '') }}",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace('T', ' ') }}",
+            "Status": "error",
+            "Items_Found": "0",
+            "New_Items": "0",
+            "Error_Message": "={{ $json.execution?.error?.message || $json.trigger?.error?.message || 'Unknown WF-04 error' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e4b83aae-0a34-40d6-ab7e-b0d0ce050b48",
+      "name": "Log Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        192,
+        752
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read All Active",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Notification History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Active": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Build Digest and Deadlines",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Notification History": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Build Digest and Deadlines": {
+      "main": [
+        [
+          {
+            "node": "Has Content?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Content?": {
+      "main": [
+        [
+          {
+            "node": "Send Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Content - Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Digest": {
+      "main": [
+        [
+          {
+            "node": "Log Digest Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Digest Notification": {
+      "main": [
+        [
+          {
+            "node": "Log Deadline Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Deadline Reminders": {
+      "main": [
+        [
+          {
+            "node": "Write Deadline Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "c467bff9-8cfb-4ed5-a8b5-67e6542f873f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1823b194fd93bae52af75cce08d36268b225d4dd4ad67c2808c53e173d0cc0a8"
+  },
+  "nodeGroups": [
+    {
+      "id": "ae743980-ed6f-4db2-94ca-b5695f961add",
+      "name": "Compile daily digest",
+      "nodeIds": [
+        "c9447932-6102-4f71-8561-0848a2b0b0ef",
+        "11d1dc44-677f-48ac-835b-fbdc84417edb"
+      ],
+      "description": "Combines opportunities with past reminders, then picks new items and deadlines due in 14, 7, 3, 1 or 0 days"
+    },
+    {
+      "id": "4eebadf2-50f2-4f83-8e32-1a2dc6f87913",
+      "name": "Deliver and record digest",
+      "nodeIds": [
+        "22c0b955-0f46-43ef-b36b-741f5b53b6f6",
+        "d964811e-b271-4713-add4-47b9c6fd2627",
+        "5c9ceae2-1acc-4847-b618-6531153cca98",
+        "6aa402ea-bff5-4f2e-a2f9-b3e3da68cc09",
+        "88b99c10-9125-454a-b7f0-298d685b0a10",
+        "81ec1a18-48ba-486b-8394-1c59cdb6be79"
+      ],
+      "description": "Skips quiet days; otherwise sends the Telegram digest and records it plus each reminder so none repeat"
+    }
+  ],
+  "id": "y7qkLM2R7rJutqsJ",
+  "tags": []
+}

@@ -1,0 +1,866 @@
+{
+  "name": "WF-02: AI Classification and Eligibility Matching",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "da138b14-bde6-4e27-8302-3a16cdca44c1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "755932230",
+          "cachedResultName": "User_Profile"
+        },
+        "options": {}
+      },
+      "id": "bfc33609-acae-457e-bde9-d2b4e7a864c7",
+      "name": "Read User Profile",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        768,
+        96
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn the User_Profile rows (Field | Value) into one profile block for the prompt\nconst rows = $input.all().map(i => i.json).filter(j => j && Object.keys(j).length > 0);\nconst lines = [];\nfor (const j of rows) {\n  const keys = Object.keys(j).filter(k => k !== 'row_number');\n  const fieldKey = keys.find(k => k.trim().toLowerCase() === 'field');\n  const valueKey = keys.find(k => k.trim().toLowerCase() === 'value');\n  if (!fieldKey || !valueKey) continue;\n  const f = String(j[fieldKey] ?? '').trim();\n  const v = String(j[valueKey] ?? '').trim();\n  if (f && v) lines.push('- ' + f + ': ' + v);\n}\nreturn [{ json: { profileText: lines.join('\\n'), profileFieldCount: lines.length } }];"
+      },
+      "id": "be73b8fa-a23d-4297-b8b6-300362a4c0c6",
+      "name": "Build Profile Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Opportunities"
+        },
+        "options": {}
+      },
+      "id": "28e96c72-967c-433b-a00c-0f22363487c6",
+      "name": "Read Opportunities",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1216,
+        96
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep rows with Status = new that have a valid ID and Title, once per ID\n// TEMPORARY TEST LIMIT: only the first valid row is processed. Set TEST_LIMIT = 0 to remove the cap.\nconst TEST_LIMIT = 0;\nconst seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const status = String(j.Status ?? '').trim().toLowerCase();\n  if (status !== 'new') continue;\n  const id = String(j.ID ?? '').trim();\n  const title = String(j.Title ?? '').trim();\n  if (!id || !title) continue;\n  if (seen.has(id)) continue;\n  seen.add(id);\n  out.push({ json: j });\n  if (TEST_LIMIT > 0 && out.length >= TEST_LIMIT) break;\n}\n// Zero items ends the run here: nothing to classify\nreturn out;"
+      },
+      "id": "d56b8d37-4993-43d5-9908-33f4b44bdc4b",
+      "name": "Filter Unclassified",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        96
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "89dba007-54e5-44c3-be1e-abf42bffbdbb",
+      "name": "Classification Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2688,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the Gemini prompt for this one opportunity using the real User_Profile data\nconst item = $input.first().json;\nconst profile = $('Build Profile Context').first().json;\nconst profileText = profile.profileText\n  ? profile.profileText\n  : '(No profile data found in the User_Profile sheet. Treat every profile attribute as unknown.)';\n\nconst prompt = [\n  'You classify Indian opportunities for a personal tracker and judge whether the user is eligible.',\n  '',\n  'OPPORTUNITY',\n  '- Title: ' + (item.Title || 'Not provided'),\n  '- Organization: ' + (item.Organization || 'Not provided'),\n  '- Discovery category hint: ' + (item.Category || 'none'),\n  '- Description: ' + (item.Description || 'Not provided'),\n  '- Notification URL: ' + (item.Notification_URL || 'Not provided'),\n  '- Application URL: ' + (item.Application_URL || 'Not provided'),\n  '',\n  'USER PROFILE (from the User_Profile sheet, Field: Value)',\n  profileText,\n  '',\n  'Return ONLY one JSON object with exactly these keys:',\n  '{\"category\":\"exam|job|internship|scholarship|fellowship|programme\",\"summary\":\"\",\"qualification\":\"\",\"age_criteria\":\"\",\"location\":\"\",\"priority\":\"high|medium|low\",\"relevance_score\":0,\"eligibility_status\":\"eligible|possibly_eligible|not_eligible|insufficient_info\",\"eligibility_reason\":\"\"}',\n  '',\n  'RULES',\n  '1. category must be exactly one of: exam, job, internship, scholarship, fellowship, programme.',\n  '2. Use ONLY facts stated in the opportunity text above. Never invent age limits, qualifications, deadlines, locations or eligibility requirements.',\n  '3. qualification, age_criteria and location: copy them only if explicitly stated; otherwise write \"Not specified\".',\n  '4. summary: 2-3 factual sentences based only on the text above.',\n  '5. eligibility_status: compare the stated requirements with the user profile.',\n  '   - eligible: every stated requirement is clearly met by the profile.',\n  '   - possibly_eligible: some stated requirements are met and none are clearly failed, but others cannot be confirmed.',\n  '   - not_eligible: at least one stated requirement is clearly not met by the profile.',\n  '   - insufficient_info: requirements are not stated, or the profile lacks the data needed to check them.',\n  '6. eligibility_reason: 1-2 sentences naming the requirement(s) checked; for insufficient_info say exactly which information is missing.',\n  '7. relevance_score: integer 0-100 for how well this matches the profile (interests, education, goals, location).',\n  '8. priority: high if relevance_score >= 70 and not not_eligible; low if relevance_score < 40 or not_eligible; otherwise medium.'\n].join('\\n');\n\nreturn [{\n  json: {\n    ID: String(item.ID).trim(),\n    Title: item.Title,\n    Source_ID: item.Source_ID || '',\n    _prompt: prompt\n  }\n}];"
+      },
+      "id": "8305d29a-f7a2-47f5-861c-aa9503b2e9f8",
+      "name": "Build AI Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://scenarios-oklahoma-sealed-firefox.trycloudflare.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  ({\n    model: \"free-fallback\",\n    stream: false,\n    messages: [\n      {\n        role: \"user\",\n        content: $json._prompt\n      }\n    ],\n    temperature: 0.2,\n    max_tokens: 4096\n  })\n}}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "25152ba5-6508-4d7e-89cf-a88f7bae0e54",
+      "name": "Call Gemini API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        2240,
+        -176
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "6ODvotrxh6BL9Kh7",
+          "name": "Header Auth account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Validate OmniRoute (OpenAI-compatible) output.\n// On any problem, flag the item as failed (row stays Status = new)\n\nconst res = $input.first().json || {};\nconst original = $('Build AI Prompt').first().json;\n\nconst fail = (msg) => [{\n  json: {\n    _ok: false,\n    ID: original.ID,\n    Source_ID: original.Source_ID || '',\n    _errorMessage: msg\n  }\n}];\n\n// Read OpenAI-compatible response from OmniRoute\nconst text = res.choices?.[0]?.message?.content;\n\nif (typeof text !== 'string' || !text.trim()) {\n  return fail('OmniRoute returned an empty response');\n}\n\nlet parsed;\n\ntry {\n  const cleaned = text\n    .replace(/^\\x60\\x60\\x60(?:json)?\\s*/i, '')\n    .replace(/\\x60\\x60\\x60\\s*$/, '')\n    .trim();\n\n  const m = cleaned.match(/\\{[\\s\\S]*\\}/);\n  parsed = JSON.parse(m ? m[0] : cleaned);\n} catch (e) {\n  return fail('Could not parse OmniRoute JSON: ' + e.message);\n}\n\nconst CATEGORIES = ['exam', 'job', 'internship', 'scholarship', 'fellowship', 'programme'];\nconst ELIGIBILITY = ['eligible', 'possibly_eligible', 'not_eligible', 'insufficient_info'];\nconst PRIORITIES = ['high', 'medium', 'low'];\n\nconst norm = (v) => String(v ?? '').trim().toLowerCase();\nconst clip = (v, n, dflt) => {\n  const s = String(v ?? '').trim();\n  return s ? s.substring(0, n) : dflt;\n};\n\nlet category = norm(parsed.category);\nif (category === 'program') category = 'programme';\nif (!CATEGORIES.includes(category)) {\n  return fail('Invalid category from OmniRoute: ' + String(parsed.category));\n}\n\nconst eligibility = norm(parsed.eligibility_status);\nif (!ELIGIBILITY.includes(eligibility)) {\n  return fail('Invalid eligibility_status from OmniRoute: ' + String(parsed.eligibility_status));\n}\n\nlet score = parseInt(String(parsed.relevance_score ?? '').replace(/[^0-9-]/g, ''), 10);\nif (isNaN(score)) score = 0;\nscore = Math.max(0, Math.min(100, score));\n\nlet priority = norm(parsed.priority);\nif (!PRIORITIES.includes(priority)) {\n  priority = (eligibility === 'not_eligible' || score < 40)\n    ? 'low'\n    : (score >= 70 ? 'high' : 'medium');\n}\n\nlet reason = clip(parsed.eligibility_reason, 300, '');\nif (!reason) {\n  reason = eligibility === 'insufficient_info'\n    ? 'Eligibility requirements or the matching profile details are not available, so eligibility cannot be confirmed.'\n    : 'No reason returned by the classifier.';\n}\n\nconst summary = clip(parsed.summary, 500, '');\nif (!summary) return fail('OmniRoute returned an empty summary');\n\nreturn [{\n  json: {\n    _ok: true,\n    ID: original.ID,\n    Category: category,\n    Summary: summary,\n    Qualification: clip(parsed.qualification, 200, 'Not specified'),\n    Age_Criteria: clip(parsed.age_criteria, 100, 'Not specified'),\n    Location: clip(parsed.location, 100, 'Not specified'),\n    Priority: priority,\n    Relevance_Score: score,\n    Eligibility_Status: eligibility,\n    Eligibility_Reason: reason,\n    Status: 'active'\n  }\n}];\n"
+      },
+      "id": "d6e0a2a1-377c-4e18-a09a-26cfe2d4208e",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ok",
+              "leftValue": "={{ $json._ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b72a47e1-08a5-4870-8aa8-0a473dc7c105",
+      "name": "Classification OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2688,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Opportunities"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Category": "={{ $json.Category }}",
+            "Summary": "={{ $json.Summary }}",
+            "Qualification": "={{ $json.Qualification }}",
+            "Age_Criteria": "={{ $json.Age_Criteria }}",
+            "Location": "={{ $json.Location }}",
+            "Priority": "={{ $json.Priority }}",
+            "Relevance_Score": "={{ $json.Relevance_Score }}",
+            "Eligibility_Status": "={{ $json.Eligibility_Status }}",
+            "Eligibility_Reason": "={{ $json.Eligibility_Reason }}",
+            "Status": "={{ $json.Status }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Qualification",
+              "displayName": "Qualification",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Age_Criteria",
+              "displayName": "Age_Criteria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Relevance_Score",
+              "displayName": "Relevance_Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Eligibility_Status",
+              "displayName": "Eligibility_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Eligibility_Reason",
+              "displayName": "Eligibility_Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "2b96dcc0-da52-45d4-979b-0be8deb3701a",
+      "name": "Update Opportunity Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2912,
+        -320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "id": "33180b49-6017-40ca-86c2-22834dfaeb71",
+      "name": "Next Opportunity",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "181846355",
+          "cachedResultName": "Monitoring_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ \"LOG-AI-ERR-\" + new Date().toISOString().replace(/[-:T]/g, \"\").slice(0, 14) + \"-\" + $(\"Build AI Prompt\").first().json.ID }}",
+            "Source_ID": "={{ $(\"Build AI Prompt\").first().json.Source_ID || \"\" }}",
+            "Source_Name": "WF-02 AI Classification",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace(\"T\", \" \") }}",
+            "Status": "error",
+            "Items_Found": "1",
+            "New_Items": "0",
+            "Error_Message": "={{ \"Opportunity \" + $(\"Build AI Prompt\").first().json.ID + \" left as new: \" + ($json[\"_errorMessage\"] || ($json[\"error\"] && $json[\"error\"][\"message\"]) || (typeof $json[\"error\"] === \"string\" ? $json[\"error\"] : \"\") || $json[\"message\"] || \"Unknown error\") }}"
+          },
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a41a68e-277f-4042-a6a2-17e6f26be5c1",
+      "name": "Log Classification Failure",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3136,
+        -144
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "e8e85051-66b9-4731-af25-dd4f5fcaf7e8",
+      "name": "SplitInBatches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1728,
+        -48
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "77c09d5b-cf2b-48fa-90af-75f135971937",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1vEkkPKUatZlPzRpBCFnm5szG85ZJQMvX0qAOC_EtJio"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "181846355",
+          "cachedResultName": "Monitoring_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Log_ID": "={{ \"LOG-AI-ERR-\" + new Date().toISOString().replace(/[-:T]/g, \"\").slice(0, 14) }}",
+            "Source_ID": "",
+            "Source_Name": "WF-02 AI Classification",
+            "Timestamp": "={{ new Date().toISOString().slice(0, 19).replace(\"T\", \" \") }}",
+            "Status": "error",
+            "Items_Found": "0",
+            "New_Items": "0",
+            "Error_Message": "={{ $json.execution?.error?.message || \"AI classification error\" }}"
+          },
+          "schema": [
+            {
+              "id": "Log_ID",
+              "displayName": "Log_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_ID",
+              "displayName": "Source_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source_Name",
+              "displayName": "Source_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Items_Found",
+              "displayName": "Items_Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "New_Items",
+              "displayName": "New_Items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "feacbfef-b562-4b3b-a419-311c03a1da1b",
+      "name": "Log Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        704
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "BFo0xsaCNdzGreQN",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read User Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read User Profile": {
+      "main": [
+        [
+          {
+            "node": "Build Profile Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Profile Context": {
+      "main": [
+        [
+          {
+            "node": "Read Opportunities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Opportunities": {
+      "main": [
+        [
+          {
+            "node": "Filter Unclassified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Unclassified": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Prompt": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini API": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Classification Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Classification OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classification OK?": {
+      "main": [
+        [
+          {
+            "node": "Update Opportunity Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Classification Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Opportunity Row": {
+      "main": [
+        [
+          {
+            "node": "Next Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Classification Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next Opportunity": {
+      "main": [
+        [
+          {
+            "node": "SplitInBatches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Classification Failure": {
+      "main": [
+        [
+          {
+            "node": "Next Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitInBatches": {
+      "main": [
+        [
+          {
+            "node": "Classification Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build AI Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "38062d88-178c-4d52-a260-22015b32812f",
+  "meta": {
+    "instanceId": "1823b194fd93bae52af75cce08d36268b225d4dd4ad67c2808c53e173d0cc0a8"
+  },
+  "nodeGroups": [
+    {
+      "id": "a48b8f62-79b6-4b4d-8faf-7bd38cc79942",
+      "name": "Prepare classification queue",
+      "nodeIds": [
+        "bfc33609-acae-457e-bde9-d2b4e7a864c7",
+        "be73b8fa-a23d-4297-b8b6-300362a4c0c6",
+        "28e96c72-967c-433b-a00c-0f22363487c6",
+        "d56b8d37-4993-43d5-9908-33f4b44bdc4b"
+      ],
+      "description": "Loads your User_Profile facts, then keeps only Opportunities rows with Status new and a valid ID and title"
+    },
+    {
+      "id": "ce8b745b-7b55-40f2-a264-b5891babfbb9",
+      "name": "Classify each opportunity",
+      "nodeIds": [
+        "8305d29a-f7a2-47f5-861c-aa9503b2e9f8",
+        "25152ba5-6508-4d7e-89cf-a88f7bae0e54",
+        "d6e0a2a1-377c-4e18-a09a-26cfe2d4208e",
+        "b72a47e1-08a5-4870-8aa8-0a473dc7c105",
+        "2b96dcc0-da52-45d4-979b-0be8deb3701a",
+        "1a41a68e-277f-4042-a6a2-17e6f26be5c1",
+        "33180b49-6017-40ca-86c2-22834dfaeb71"
+      ],
+      "description": "One row at a time: categorise and judge eligibility, save by ID, or log the failure and leave the row as new"
+    }
+  ],
+  "id": "UuGmXOLytF5at7uJ",
+  "tags": []
+}
